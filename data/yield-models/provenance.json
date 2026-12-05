@@ -1,0 +1,127 @@
+{
+  "source": "NPKPlateform/notebooks/yield/18_models.ipynb",
+  "sha256": "593e2d62e3a40a95b4d150059eee828c094ab9af27eb58af487e31231f218c75",
+  "method": "Saved notebook figures and aggregate tables. Selected charts redrawn from the saved outputs. The per-dataset chart is drawn from data/yield-models/datasets.csv, recomputed from the saved results.",
+  "excluded_programmes": 1,
+  "original_figures_notebook_cell_index": {
+    "site_year": 7,
+    "benchmark": 9,
+    "distance": 12,
+    "inputs": 15,
+    "leads": 50
+  },
+  "table_notebook_cell_and_output_index": {
+    "benchmark": [
+      9,
+      0
+    ],
+    "tabpfn_global": [
+      11,
+      0
+    ],
+    "crops": [
+      17,
+      0
+    ],
+    "tabpfn_datasets": [
+      21,
+      0
+    ],
+    "dataset_experts": [
+      23,
+      0
+    ],
+    "convlstm": [
+      25,
+      0
+    ],
+    "territorial": [
+      27,
+      0
+    ],
+    "ensemble": [
+      29,
+      0
+    ],
+    "weights": [
+      29,
+      1
+    ],
+    "routing": [
+      31,
+      0
+    ],
+    "hcran": [
+      33,
+      0
+    ],
+    "hcran_experts": [
+      33,
+      1
+    ],
+    "hcran_ablation": [
+      35,
+      0
+    ],
+    "hcran_coverage": [
+      37,
+      0
+    ],
+    "coverage": [
+      40,
+      0
+    ],
+    "width": [
+      40,
+      1
+    ],
+    "target": [
+      42,
+      0
+    ],
+    "bundle": [
+      44,
+      0
+    ],
+    "served_ranges": [
+      44,
+      1
+    ],
+    "serving_check": [
+      46,
+      0
+    ],
+    "serving_gate": [
+      46,
+      1
+    ],
+    "serving_leads": [
+      46,
+      3
+    ],
+    "leads": [
+      49,
+      0
+    ],
+    "seasonal_skill": [
+      49,
+      1
+    ],
+    "coverage_leads": [
+      49,
+      2
+    ],
+    "gate_leads": [
+      49,
+      3
+    ],
+    "new_seasons_leads": [
+      49,
+      4
+    ],
+    "anomaly_variant": [
+      52,
+      0
+    ]
+  }
+}

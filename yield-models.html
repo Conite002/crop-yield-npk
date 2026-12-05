@@ -1,0 +1,2185 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Phase 3 research report on crop-yield forecasting, model selection, evaluation and uncertainty.">
+  <title>Yield models · Crop yield and NPK</title>
+  <link rel="stylesheet" href="assets/yield-models.css">
+</head>
+<body>
+  <a class="skip" href="#article">Skip to report</a>
+  <header class="topbar">
+    <nav aria-label="Site" class="width">
+      <a class="wordmark" href="./">Crop yield <span>&amp; NPK</span></a>
+      <a href="data-lake.html">Coverage notes</a>
+      <a aria-current="page" href="yield-models.html">Yield models</a>
+    </nav>
+  </header>
+  <main id="article">
+    <div class="masthead">
+      <div class="width hero">
+        <div>
+          <p class="eyebrow">Research report <span aria-hidden="true">/</span> Phase 3</p>
+          <h1>Crop yield<br class="desktop-break"> modelling</h1>
+          <p class="dek">Model development and validation across fields, seasons, regions and countries.</p>
+          <p class="source-line">Based on Notebook 18 · Saved experiment outputs · Forward testing 2019–2024</p>
+        </div>
+        <dl class="headline-results">
+          <div><dt>Forward ensemble</dt><dd>0.705 <small>R² on log yield</small></dd></div>
+          <div><dt>New countries · ensemble</dt><dd>0.632 <small>R² on log yield</small></dd></div>
+          <div><dt>Forward · HCRAN intervals</dt><dd>82% <small>observed coverage</small></dd></div>
+        </dl>
+      </div>
+    </div>
+    <div class="width reading-layout">
+      <aside class="contents">
+        <nav aria-label="Report contents">
+          <p>In this report</p>
+          <a href="#summary">Summary</a>
+<a href="#evaluation">How to read the scores</a>
+<a href="#site-year">What limits accuracy</a>
+<a href="#benchmark">Global models</a>
+<a href="#inputs">What each family of inputs adds</a>
+<a href="#crops">Results by crop</a>
+<a href="#experts">Single datasets and dataset experts</a>
+<a href="#yieldsat">YieldSAT field images</a>
+<a href="#territories">Regional and national statistics</a>
+<a href="#ensemble">Combining models and testing learned routing</a>
+<a href="#hcran">HCRAN</a>
+<a href="#uncertainty">Prediction ranges</a>
+<a href="#target">Where the 0.75 target is met</a>
+<a href="#serving">What the platform serves</a>
+<a href="#leads">Every lead, from sowing to after harvest</a>
+<a href="#limits">Limits and next steps</a>
+        </nav>
+      </aside>
+      <article class="research">
+        <section id="summary"><h2>Summary</h2><p>The benchmark gives a clear starting point for a field forecast. LightGBM is competitive across the five evaluation settings, and the full ensemble adds little in a chronological forecast. The harder problems are transferring to a new country and predicting whether a particular season will perform above or below a place's usual yield.</p>
+<figure class="study-figure"><h3>Transfer to an unseen country remains the hardest field test</h3><img src="img/yield-models/overview.png" alt="Transfer to an unseen country remains the hardest field test" width="1296" height="504" loading="lazy"><figcaption>Mid-season ensemble log-yield R² across the five field scenarios. The dashed line marks the project target of 0.75. Source: Notebook 18, §3.</figcaption></figure>
+<p>At mid-season, the ensemble ranges from <strong>0.632 in new countries to 0.736 in new fields</strong> on log-yield R². In Forward, trees with context, HCRAN and the ensemble are within 0.001 R² of one another at the displayed precision. HCRAN's strongest result is the observed coverage of its prediction intervals. The training and calibration choices behind those results are documented below.</p></section>
+<section id="evaluation"><h2>How to read the scores</h2><p>The main score is R² on log yield, which gives proportional errors more weight. A score of zero matches a constant predictor at the test mean on that scale. RMSE in tonnes per hectare gives the absolute size of the errors. The notebook reports field and territorial results separately.</p>
+<figure class="study-figure"><h3>The benchmark holds out different groups for different questions</h3><img src="img/yield-models/protocol.png" alt="The benchmark holds out different groups for different questions" width="1296" height="520" loading="lazy"><figcaption>The notebook checks group separation in every split. Forward tests each year from 2019 to 2024 with earlier years only. Source: Notebook 18, §1.</figcaption></figure>
+<p>The code checks group separation for all five scenarios. It rebuilds context from the training fold, masks own-field history where required and keeps future years out of Forward training. In the older context-network runs, group-size ties could change folds between Linux and macOS. Pooled results still describe the recorded scenarios, while fold-level comparisons across those runs require a shared split. Spatial blocks also permit neighbouring fields on opposite sides of a boundary.</p></section>
+<section id="site-year"><h2>What limits accuracy · the site-year reference</h2><p>The notebook calculates a descriptive reference using the observed mean log yield within each repeated crop–site–year group. The reference scores <strong>0.84 overall</strong> on its repeated-group subset. Seven of the twelve main crops fall below 0.75 on that reference, with the largest plotted gap to the new-season ensemble for rapeseed.</p>
+<figure class="study-figure"><h3>Within-site variation differs substantially across crops</h3><img src="img/yield-models/site_year.png" alt="Within-site variation differs substantially across crops" width="934" height="423" loading="lazy"><figcaption>Observed crop–site–year mean reference and new-season ensemble. The two estimates use the notebook&#x27;s respective evaluation populations. Original notebook figure, §2.</figcaption></figure>
+<p>Replicate plots, treatments, households and measurement error can all contribute to the within-group spread. A model with informative within-group covariates could exceed the group-mean reference. The figure compares the reference on repeated groups with the new-season ensemble on its evaluation population, so the gap is descriptive.</p></section>
+<section id="benchmark"><h2>Global models · benchmark</h2><p>The models answer the same prediction question using different ways to represent information. LightGBM learns from crop, soil, terrain, weather, vegetation, satellite embeddings and history. Context trees add historical yields from nearby or comparable observations. Kriging interpolates tree residuals. The context network uses attention over retrieved observations, with separate runs removing neighbours or using DANN to discourage region-specific representations.</p>
+<figure class="study-figure"><h3>Tree models are competitive in every scenario</h3><img src="img/yield-models/benchmark.png" alt="Tree models are competitive in every scenario" width="949" height="465" loading="lazy"><figcaption>All global variants with available saved results. Points further right have higher log-yield R². Original notebook figure, §3.</figcaption></figure>
+<details class="evidence"><summary>Global benchmark by scenario</summary><div class="table-scroll" role="region" aria-label="Global benchmark by scenario" tabindex="0"><table>
+<thead>
+<tr>
+<th scope="col"> </th>
+<th scope="col">Ensemble</th>
+<th scope="col">Trees (base)</th>
+<th scope="col">Trees + context</th>
+<th scope="col">Kriging</th>
+<th scope="col">Context net</th>
+<th scope="col">Context net, no neighbours</th>
+<th scope="col">Context net, DANN</th>
+<th scope="col">HCRAN</th>
+<th scope="col">Ensemble without deep models</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">New fields</th>
+<td>0.736</td>
+<td>0.727</td>
+<td>0.725</td>
+<td>0.713</td>
+<td>0.717</td>
+<td>0.707</td>
+<td>–</td>
+<td>0.728</td>
+<td>0.735</td>
+</tr>
+<tr>
+<th scope="row">New seasons</th>
+<td>0.707</td>
+<td>0.697</td>
+<td>0.697</td>
+<td>0.668</td>
+<td>0.675</td>
+<td>0.660</td>
+<td>–</td>
+<td>0.701</td>
+<td>0.707</td>
+</tr>
+<tr>
+<th scope="row">Forward (2019–24)</th>
+<td>0.705</td>
+<td>0.686</td>
+<td>0.704</td>
+<td>–</td>
+<td>–</td>
+<td>–</td>
+<td>–</td>
+<td>0.704</td>
+<td>0.703</td>
+</tr>
+<tr>
+<th scope="row">New regions</th>
+<td>0.719</td>
+<td>0.713</td>
+<td>0.711</td>
+<td>0.705</td>
+<td>0.704</td>
+<td>–</td>
+<td>0.702</td>
+<td>0.716</td>
+<td>0.715</td>
+</tr>
+<tr>
+<th scope="row">New countries</th>
+<td>0.632</td>
+<td>0.624</td>
+<td>0.620</td>
+<td>–</td>
+<td>0.597</td>
+<td>–</td>
+<td>0.581</td>
+<td>0.633</td>
+<td>0.627</td>
+</tr>
+</tbody>
+</table></div></details>
+<p>The context network was trained on up to 300,000 rows per fold. The global TabPFN comparison used the approximately 30,000 rows on which it made predictions in each of two scenarios, with up to 8,000 similar training observations per held-out group. On those matched rows it scored <strong>0.713 vs 0.727</strong> for the best tree on new fields and <strong>0.664 vs 0.696</strong> on new seasons. Adding TabPFN changed the ensemble by about <strong>+0.001</strong> in each case.</p>
+<details class="evidence"><summary>TabPFN on matched global rows</summary><div class="table-scroll" role="region" aria-label="TabPFN on matched global rows" tabindex="0"><table>
+<thead>
+<tr>
+<th scope="col"> </th>
+<th scope="col">Rows</th>
+<th scope="col">TabPFN</th>
+<th scope="col">Trees (base)</th>
+<th scope="col">Trees + context</th>
+<th scope="col">Context net</th>
+<th scope="col">Ensemble</th>
+<th scope="col">Ensemble + TabPFN</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">New fields</th>
+<td>29,604</td>
+<td>0.713</td>
+<td>0.727</td>
+<td>0.725</td>
+<td>0.717</td>
+<td>0.736</td>
+<td>0.737</td>
+</tr>
+<tr>
+<th scope="row">New seasons</th>
+<td>29,624</td>
+<td>0.664</td>
+<td>0.694</td>
+<td>0.696</td>
+<td>0.672</td>
+<td>0.705</td>
+<td>0.706</td>
+</tr>
+</tbody>
+</table></div></details>
+<figure class="study-figure"><h3>Performance also depends on distance to a training label</h3><img src="img/yield-models/distance.png" alt="Performance also depends on distance to a training label" width="1306" height="389" loading="lazy"><figcaption>Distances are measured to the nearest training label of the same crop. Original notebook figure, §3.</figcaption></figure>
+<p>The distance panels use the nearest training label of the same crop. Their rankings change by scenario and distance band. The context network scores higher with neighbours in the two recorded ablations, but its scores remain below the best tree variant.</p></section>
+<section id="inputs"><h2>What each family of inputs adds</h2><p>The input experiment keeps LightGBM fixed and changes what it receives. The first two bars are separate reference models: history and location, or crop, soil and climate. Following bars add seasonal weather, NDVI, satellite embeddings and Sentinel-2, before comparing a fuller model with history and retrieved context.</p>
+<figure class="study-figure"><h3>Seasonal inputs add modest gains in the recorded ablation</h3><img src="img/yield-models/inputs.png" alt="Seasonal inputs add modest gains in the recorded ablation" width="934" height="374" loading="lazy"><figcaption>LightGBM on the first two folds of each scenario. The bars compare two initial reference sets and successive additions. Original notebook figure, §4.</figcaption></figure>
+<p>On the first two new-season folds, crop, soil and climate score about <strong>0.63</strong>. The recorded gain from adding seasonal and satellite inputs to that reference is about <strong>+0.02</strong>. This measures the contribution of these features to the tested pipeline. Timing, completeness and the way satellite and weather information are represented can all affect that result.</p></section>
+<section id="crops"><h2>Results by crop</h2><p>A pooled model gains some of its score by distinguishing typical yields across crops. The notebook's descriptive crop-mean reference reaches 0.46 on the pooled field labels. Scoring each crop separately gives a closer view of the prediction problem a grower faces.</p>
+<figure class="study-figure"><h3>The pooled score hides substantial differences by crop</h3><img src="img/yield-models/crops.png" alt="The pooled score hides substantial differences by crop" width="1296" height="856" loading="lazy"><figcaption>Mid-season ensemble log-yield R² within each crop. Source: Notebook 18, §5.</figcaption></figure>
+<details class="evidence"><summary>Performance and sample counts by crop</summary><div class="table-scroll" role="region" aria-label="Performance and sample counts by crop" tabindex="0"><table>
+<thead>
+<tr>
+<th scope="col"> </th>
+<th scope="col">Field rows</th>
+<th scope="col">Ceiling</th>
+<th scope="col">New fields</th>
+<th scope="col">New seasons</th>
+<th scope="col">Forward (2019–24)</th>
+<th scope="col">New regions</th>
+<th scope="col">New countries</th>
+</tr>
+<tr>
+<th scope="col">crop</th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">maize</th>
+<td>225,620</td>
+<td>0.743</td>
+<td>0.614</td>
+<td>0.581</td>
+<td>0.426</td>
+<td>0.586</td>
+<td>0.451</td>
+</tr>
+<tr>
+<th scope="row">wheat</th>
+<td>95,211</td>
+<td>0.818</td>
+<td>0.551</td>
+<td>0.455</td>
+<td>0.383</td>
+<td>0.501</td>
+<td>0.226</td>
+</tr>
+<tr>
+<th scope="row">rice</th>
+<td>70,007</td>
+<td>0.777</td>
+<td>0.623</td>
+<td>0.525</td>
+<td>0.404</td>
+<td>0.562</td>
+<td>0.356</td>
+</tr>
+<tr>
+<th scope="row">bean</th>
+<td>44,580</td>
+<td>0.628</td>
+<td>0.422</td>
+<td>0.330</td>
+<td>0.317</td>
+<td>0.389</td>
+<td>0.278</td>
+</tr>
+<tr>
+<th scope="row">cassava</th>
+<td>39,046</td>
+<td>0.418</td>
+<td>0.097</td>
+<td>0.121</td>
+<td>0.197</td>
+<td>0.060</td>
+<td>0.046</td>
+</tr>
+<tr>
+<th scope="row">sorghum</th>
+<td>20,286</td>
+<td>0.700</td>
+<td>0.573</td>
+<td>0.511</td>
+<td>0.360</td>
+<td>0.556</td>
+<td>0.442</td>
+</tr>
+<tr>
+<th scope="row">barley</th>
+<td>17,500</td>
+<td>0.871</td>
+<td>0.632</td>
+<td>0.555</td>
+<td>0.569</td>
+<td>0.618</td>
+<td>0.058</td>
+</tr>
+<tr>
+<th scope="row">rapeseed</th>
+<td>15,345</td>
+<td>0.893</td>
+<td>0.419</td>
+<td>0.261</td>
+<td>0.480</td>
+<td>0.398</td>
+<td>0.073</td>
+</tr>
+<tr>
+<th scope="row">soybean</th>
+<td>15,317</td>
+<td>0.791</td>
+<td>0.649</td>
+<td>0.597</td>
+<td>0.587</td>
+<td>0.587</td>
+<td>0.546</td>
+</tr>
+<tr>
+<th scope="row">potato</th>
+<td>14,415</td>
+<td>0.592</td>
+<td>0.292</td>
+<td>0.412</td>
+<td>0.416</td>
+<td>0.257</td>
+<td>0.358</td>
+</tr>
+<tr>
+<th scope="row">millet</th>
+<td>14,244</td>
+<td>0.541</td>
+<td>0.330</td>
+<td>0.138</td>
+<td>0.059</td>
+<td>0.313</td>
+<td>0.103</td>
+</tr>
+<tr>
+<th scope="row">groundnut</th>
+<td>12,453</td>
+<td>0.660</td>
+<td>0.330</td>
+<td>0.222</td>
+<td>-0.131</td>
+<td>0.315</td>
+<td>0.014</td>
+</tr>
+</tbody>
+</table></div></details>
+<p>New-season R² ranges from <strong>0.597 for soybean</strong> and <strong>0.581 for maize</strong> to <strong>0.121 for cassava</strong> among these examples. In new countries, soybean retains 0.546, while wheat reaches 0.226 and groundnut 0.014. Field-row totals in the table describe the eligible label pool. Model performance may depend on the mix of geography, measurement methods and seasons for each crop.</p></section>
+<section id="experts"><h2>Single datasets and dataset experts</h2><p>The notebook asks two distinct questions. First, how well can a model generalise within one programme using that programme's own splits? Second, can a programme-specific expert improve on global trees when both predict the programme's held-out rows in the global folds?</p>
+<figure class="study-figure"><h3>A dataset can look much easier under a random split</h3><img src="img/yield-models/datasets.png" alt="A dataset can look much easier under a random split" width="1376" height="896" loading="lazy"><figcaption>Each LightGBM expert uses its dataset&#x27;s own splits. The plot labels observations that fall below its displayed axis. Redrawn from the saved results, §6.</figcaption></figure>
+<p>On each programme's own unseen-field split, YieldSAT reaches <strong>0.880</strong> and MasAgro about <strong>0.85</strong>. The Senegal trials show the importance of the split. Their score goes from about <strong>0.90</strong> on random rows to <strong>0.53</strong> on unseen fields. PULA falls to <strong>−0.47</strong> on unseen seasons.</p>
+<p>The separate TabPFN comparison on small datasets uses matched rows and splits and caps training at 10,000 observations per fold. It wins three of 14 reported comparisons, all on PULA, and loses on DRIVES, Broadbalk seasons and Senegal fields. Inside the global folds, experts can help or hurt. The CSISA expert scores 0.640 against 0.383 for global trees on new fields, while the Senegal expert scores 0.340 against 0.572. The recorded programme experts add about 0.005 to the ensemble and apply only to observations from their programmes.</p>
+<details class="evidence"><summary>TabPFN versus LightGBM on small datasets</summary><div class="table-scroll" role="region" aria-label="TabPFN versus LightGBM on small datasets" tabindex="0"><table>
+<thead>
+<tr>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col">Rows</th>
+<th scope="col">TabPFN</th>
+<th scope="col">LightGBM</th>
+<th scope="col">TabPFN − LightGBM</th>
+</tr>
+<tr>
+<th scope="col">dataset</th>
+<th scope="col">split</th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+</tr>
+</thead>
+<tbody>
+
+
+
+<tr>
+<th rowspan="2" scope="rowgroup">broadbalk</th>
+<th scope="row">fields</th>
+<td>3,081</td>
+<td>0.501</td>
+<td>0.529</td>
+<td>-0.027</td>
+</tr>
+<tr>
+<th scope="row">seasons</th>
+<td>3,081</td>
+<td>-0.167</td>
+<td>0.525</td>
+<td>-0.692</td>
+</tr>
+<tr>
+<th rowspan="3" scope="rowgroup">drives</th>
+<th scope="row">blocks</th>
+<td>11,562</td>
+<td>0.306</td>
+<td>0.672</td>
+<td>-0.366</td>
+</tr>
+<tr>
+<th scope="row">fields</th>
+<td>11,562</td>
+<td>0.306</td>
+<td>0.672</td>
+<td>-0.366</td>
+</tr>
+<tr>
+<th scope="row">seasons</th>
+<td>11,562</td>
+<td>0.435</td>
+<td>0.718</td>
+<td>-0.283</td>
+</tr>
+<tr>
+<th rowspan="3" scope="rowgroup">pula_lacuna</th>
+<th scope="row">blocks</th>
+<td>2,910</td>
+<td>0.529</td>
+<td>0.468</td>
+<td>+0.061</td>
+</tr>
+<tr>
+<th scope="row">fields</th>
+<td>2,910</td>
+<td>0.632</td>
+<td>0.600</td>
+<td>+0.032</td>
+</tr>
+<tr>
+<th scope="row">seasons</th>
+<td>2,910</td>
+<td>-0.213</td>
+<td>-0.474</td>
+<td>+0.260</td>
+</tr>
+<tr>
+<th rowspan="3" scope="rowgroup">senegal_nrd</th>
+<th scope="row">blocks</th>
+<td>2,124</td>
+<td>0.387</td>
+<td>0.415</td>
+<td>-0.028</td>
+</tr>
+<tr>
+<th scope="row">fields</th>
+<td>2,124</td>
+<td>0.147</td>
+<td>0.531</td>
+<td>-0.384</td>
+</tr>
+<tr>
+<th scope="row">seasons</th>
+<td>2,124</td>
+<td>0.652</td>
+<td>0.723</td>
+<td>-0.071</td>
+</tr>
+<tr>
+<th rowspan="3" scope="rowgroup">yieldsat</th>
+<th scope="row">blocks</th>
+<td>2,123</td>
+<td>0.820</td>
+<td>0.821</td>
+<td>-0.001</td>
+</tr>
+<tr>
+<th scope="row">fields</th>
+<td>2,123</td>
+<td>0.876</td>
+<td>0.880</td>
+<td>-0.003</td>
+</tr>
+<tr>
+<th scope="row">seasons</th>
+<td>2,123</td>
+<td>0.707</td>
+<td>0.713</td>
+<td>-0.006</td>
+</tr>
+</tbody>
+</table></div></details>
+<details class="evidence"><summary>Dataset experts versus global trees</summary><div class="table-scroll" role="region" aria-label="Dataset experts versus global trees" tabindex="0"><table>
+<thead>
+<tr>
+<th scope="col">Scenario</th>
+<th colspan="2" scope="colgroup">New fields</th>
+<th colspan="2" scope="colgroup">New seasons</th>
+</tr>
+<tr>
+<th scope="col"> </th>
+<th scope="col">Expert</th>
+<th scope="col">Global trees</th>
+<th scope="col">Expert</th>
+<th scope="col">Global trees</th>
+</tr>
+<tr>
+<th scope="col">Dataset</th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+</tr>
+</thead>
+<tbody>
+
+<tr>
+<th scope="row">broadbalk</th>
+<td>–</td>
+<td>–</td>
+<td>0.517</td>
+<td>0.476</td>
+</tr>
+<tr>
+<th scope="row">carob_bean</th>
+<td>0.225</td>
+<td>0.334</td>
+<td>0.109</td>
+<td>0.127</td>
+</tr>
+<tr>
+<th scope="row">carob_cassava</th>
+<td>0.019</td>
+<td>-0.110</td>
+<td>0.032</td>
+<td>-0.029</td>
+</tr>
+<tr>
+<th scope="row">carob_maize</th>
+<td>0.036</td>
+<td>0.092</td>
+<td>0.135</td>
+<td>0.184</td>
+</tr>
+<tr>
+<th scope="row">carob_other</th>
+<td>0.727</td>
+<td>0.750</td>
+<td>0.737</td>
+<td>0.734</td>
+</tr>
+<tr>
+<th scope="row">carob_rice</th>
+<td>0.590</td>
+<td>0.571</td>
+<td>0.577</td>
+<td>0.449</td>
+</tr>
+<tr>
+<th scope="row">carob_wheat</th>
+<td>0.536</td>
+<td>0.524</td>
+<td>0.380</td>
+<td>0.360</td>
+</tr>
+<tr>
+<th scope="row">cpcn</th>
+<td>0.637</td>
+<td>0.644</td>
+<td>0.566</td>
+<td>0.575</td>
+</tr>
+<tr>
+<th scope="row">csisa</th>
+<td>0.640</td>
+<td>0.383</td>
+<td>0.418</td>
+<td>0.371</td>
+</tr>
+<tr>
+<th scope="row">drives</th>
+<td>0.618</td>
+<td>0.553</td>
+<td>0.697</td>
+<td>0.701</td>
+</tr>
+<tr>
+<th scope="row">grow_africa_cropcut</th>
+<td>0.299</td>
+<td>0.326</td>
+<td>0.078</td>
+<td>0.075</td>
+</tr>
+<tr>
+<th scope="row">grow_africa_point</th>
+<td>0.254</td>
+<td>0.258</td>
+<td>0.204</td>
+<td>0.239</td>
+</tr>
+<tr>
+<th scope="row">grow_africa_survey</th>
+<td>0.435</td>
+<td>0.434</td>
+<td>0.352</td>
+<td>0.345</td>
+</tr>
+<tr>
+<th scope="row">masagro</th>
+<td>0.802</td>
+<td>0.771</td>
+<td>0.756</td>
+<td>0.741</td>
+</tr>
+<tr>
+<th scope="row">oaf_mel</th>
+<td>0.537</td>
+<td>0.534</td>
+<td>0.474</td>
+<td>0.475</td>
+</tr>
+<tr>
+<th scope="row">pula_lacuna</th>
+<td>0.458</td>
+<td>0.488</td>
+<td>-0.474</td>
+<td>-0.291</td>
+</tr>
+<tr>
+<th scope="row">senegal_nrd</th>
+<td>0.340</td>
+<td>0.572</td>
+<td>0.685</td>
+<td>0.660</td>
+</tr>
+<tr>
+<th scope="row">yieldsat</th>
+<td>0.825</td>
+<td>0.787</td>
+<td>0.679</td>
+<td>0.647</td>
+</tr>
+</tbody>
+</table></div></details></section>
+<section id="yieldsat"><h2>YieldSAT field images · ConvLSTM</h2><p>The ConvLSTM reads 32 × 32 Sentinel-2 field images over 24 time steps, with weather, soil and crop information. The notebook reports five seeds and 2,123 matched observations per comparison. It tests two horizons, roughly 65% of the season and full season.</p>
+<figure class="study-figure"><h3>The image model trails LightGBM on the matched YieldSAT tests</h3><img src="img/yield-models/convlstm.png" alt="The image model trails LightGBM on the matched YieldSAT tests" width="1296" height="566" loading="lazy"><figcaption>Scores are log-yield R². There is no matched LightGBM country-holdout result. Source: Notebook 18, §7.</figcaption></figure>
+<details class="evidence"><summary>YieldSAT comparisons by horizon and split</summary><div class="table-scroll" role="region" aria-label="YieldSAT comparisons by horizon and split" tabindex="0"><table>
+<thead>
+<tr>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col">Fields</th>
+<th scope="col">ConvLSTM</th>
+<th scope="col">LightGBM</th>
+</tr>
+<tr>
+<th scope="col">Horizon</th>
+<th scope="col">Split</th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th rowspan="3" scope="rowgroup">65 % of season</th>
+<th scope="row">Unseen fields</th>
+<td>2,123</td>
+<td>0.835</td>
+<td>0.880</td>
+</tr>
+<tr>
+<th scope="row">Unseen seasons</th>
+<td>2,123</td>
+<td>0.649</td>
+<td>0.713</td>
+</tr>
+<tr>
+<th scope="row">Unseen country</th>
+<td>2,123</td>
+<td>0.165</td>
+<td>–</td>
+</tr>
+<tr>
+<th rowspan="3" scope="rowgroup">Full season</th>
+<th scope="row">Unseen fields</th>
+<td>2,123</td>
+<td>0.869</td>
+<td>0.897</td>
+</tr>
+<tr>
+<th scope="row">Unseen seasons</th>
+<td>2,123</td>
+<td>0.742</td>
+<td>0.795</td>
+</tr>
+<tr>
+<th scope="row">Unseen country</th>
+<td>2,123</td>
+<td>0.205</td>
+<td>–</td>
+</tr>
+</tbody>
+</table></div></details>
+<p>LightGBM leads in the four matched comparisons. With full-season inputs it reaches <strong>0.897 vs 0.869</strong> on unseen fields and <strong>0.795 vs 0.742</strong> on unseen seasons. The ConvLSTM's country holdout scores are <strong>0.165 and 0.205</strong> at the two horizons. The notebook has no LightGBM country holdout result for this experiment. The 3D CNN and final cube models remained outside this run.</p></section>
+<section id="territories"><h2>Regional and national statistics</h2><p>The territorial models predict official district, regional and national yields. The key comparison is with a historical trend, since pooled R² can reward persistent differences between places.</p>
+<figure class="study-figure"><h3>Territorial models improve on the trend in three scenarios</h3><img src="img/yield-models/territorial.png" alt="Territorial models improve on the trend in three scenarios" width="1296" height="448" loading="lazy"><figcaption>RMSE for the trend and the selected model, in tonnes per hectare. Lower is better. Source: Notebook 18, §8.</figcaption></figure>
+<details class="evidence"><summary>Territorial benchmark and anomaly scores</summary><div class="table-scroll" role="region" aria-label="Territorial benchmark and anomaly scores" tabindex="0"><table>
+<thead>
+<tr>
+<th scope="col"> </th>
+<th scope="col">Trend RMSE (t/ha)</th>
+<th scope="col">Model RMSE (t/ha)</th>
+<th scope="col">Error reduction</th>
+<th scope="col">Model R² (log)</th>
+<th scope="col">Anomaly R², trend</th>
+<th scope="col">Anomaly R², model</th>
+<th scope="col">Best model</th>
+</tr>
+<tr>
+<th scope="col">Scenario</th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">New seasons</th>
+<td>2.13</td>
+<td>1.87</td>
+<td>+12%</td>
+<td>0.932</td>
+<td>0.937</td>
+<td>0.951</td>
+<td>lgbm</td>
+</tr>
+<tr>
+<th scope="row">Forward (2019–24)</th>
+<td>2.38</td>
+<td>2.00</td>
+<td>+16%</td>
+<td>0.947</td>
+<td>0.953</td>
+<td>0.967</td>
+<td>lgbm</td>
+</tr>
+<tr>
+<th scope="row">New regions</th>
+<td>2.41</td>
+<td>2.03</td>
+<td>+16%</td>
+<td>0.939</td>
+<td>0.919</td>
+<td>0.942</td>
+<td>lgbm_ctx</td>
+</tr>
+<tr>
+<th scope="row">New countries</th>
+<td>2.13</td>
+<td>2.15</td>
+<td>-1%</td>
+<td>0.916</td>
+<td>0.937</td>
+<td>0.935</td>
+<td>lgbm_resid</td>
+</tr>
+</tbody>
+</table></div></details>
+<p>Forward RMSE falls from <strong>2.38 to 2.00 t/ha</strong>, a reduction of about <strong>16%</strong>. In new countries the selected model records <strong>2.15 t/ha</strong> against <strong>2.13 t/ha</strong> for the trend. The table reports the best recorded variant per scenario and keeps the territorial anomaly scores alongside the absolute errors.</p></section>
+<section id="ensemble"><h2>Combining models and testing learned routing</h2><p>The local ensemble estimates weights using performance on comparable held-out predictions. Forward restricts these references to earlier years. The notebook also tests fixed stacking, a learned gate, a sparse mixture and a boosted stacker on the saved predictions.</p>
+<figure class="study-figure"><h3>The ensemble adds only 0.002 R² in Forward</h3><img src="img/yield-models/ensemble.png" alt="The ensemble adds only 0.002 R² in Forward" width="1296" height="544" loading="lazy"><figcaption>Differences use the table&#x27;s reported gains, computed before rounding the individual scores. Source: Notebook 18, §9.</figcaption></figure>
+<details class="evidence"><summary>Ensemble scores and fold wins</summary><div class="table-scroll" role="region" aria-label="Ensemble scores and fold wins" tabindex="0"><table>
+<thead>
+<tr>
+<th scope="col"> </th>
+<th scope="col">Best trees</th>
+<th scope="col">Ensemble without deep models</th>
+<th scope="col">Ensemble</th>
+<th scope="col">Gain over trees</th>
+<th scope="col">Folds won</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">New fields</th>
+<td>0.727</td>
+<td>0.735</td>
+<td>0.736</td>
+<td>+0.009</td>
+<td>5 of 5</td>
+</tr>
+<tr>
+<th scope="row">New seasons</th>
+<td>0.697</td>
+<td>0.707</td>
+<td>0.707</td>
+<td>+0.010</td>
+<td>5 of 5</td>
+</tr>
+<tr>
+<th scope="row">Forward (2019–24)</th>
+<td>0.704</td>
+<td>0.703</td>
+<td>0.705</td>
+<td>+0.002</td>
+<td>2 of 6</td>
+</tr>
+<tr>
+<th scope="row">New regions</th>
+<td>0.713</td>
+<td>0.715</td>
+<td>0.719</td>
+<td>+0.006</td>
+<td>4 of 5</td>
+</tr>
+<tr>
+<th scope="row">New countries</th>
+<td>0.624</td>
+<td>0.627</td>
+<td>0.632</td>
+<td>+0.008</td>
+<td>3 of 5</td>
+</tr>
+</tbody>
+</table></div></details>
+<details class="evidence"><summary>Average weights in the local ensemble</summary><div class="table-scroll" role="region" aria-label="Average weights in the local ensemble" tabindex="0"><table>
+<thead>
+<tr>
+<th scope="col"> </th>
+<th scope="col">Trees (base)</th>
+<th scope="col">Trees + context</th>
+<th scope="col">Kriging</th>
+<th scope="col">Dataset expert</th>
+<th scope="col">Context net</th>
+<th scope="col">HCRAN</th>
+<th scope="col">Context net, DANN</th>
+</tr>
+<tr>
+<th scope="col">scenario</th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">New fields</th>
+<td>0.16</td>
+<td>0.15</td>
+<td>0.11</td>
+<td>0.27</td>
+<td>0.17</td>
+<td>0.15</td>
+<td>–</td>
+</tr>
+<tr>
+<th scope="row">New seasons</th>
+<td>0.15</td>
+<td>0.16</td>
+<td>0.08</td>
+<td>0.31</td>
+<td>0.11</td>
+<td>0.20</td>
+<td>–</td>
+</tr>
+<tr>
+<th scope="row">Forward (2019–24)</th>
+<td>0.15</td>
+<td>0.38</td>
+<td>–</td>
+<td>–</td>
+<td>–</td>
+<td>0.46</td>
+<td>–</td>
+</tr>
+<tr>
+<th scope="row">New regions</th>
+<td>0.23</td>
+<td>0.12</td>
+<td>0.12</td>
+<td>–</td>
+<td>0.12</td>
+<td>0.24</td>
+<td>0.18</td>
+</tr>
+<tr>
+<th scope="row">New countries</th>
+<td>0.26</td>
+<td>0.08</td>
+<td>–</td>
+<td>–</td>
+<td>0.12</td>
+<td>0.51</td>
+<td>0.04</td>
+</tr>
+</tbody>
+</table></div></details>
+<p>The local ensemble beats the strongest single tree variant by <strong>0.006–0.010</strong> in the four non-Forward scenarios and around <strong>0.002</strong> in Forward using the underlying values. Removing deep components changes the score by up to about <strong>0.005</strong>. The learned routers tie fixed weights in some comparisons and score lower on new seasons and countries. The hindsight routers use the observed test errors to illustrate possible gains from group-specific routing.</p>
+<details class="evidence"><summary>Fixed weights, learned routers and hindsight comparisons</summary><div class="table-scroll" role="region" aria-label="Fixed weights, learned routers and hindsight comparisons" tabindex="0"><table>
+<thead>
+<tr>
+<th scope="col">scenario</th>
+<th scope="col">New fields</th>
+<th scope="col">New seasons</th>
+<th scope="col">New regions</th>
+<th scope="col">New countries</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">Best single model</th>
+<td>0.730</td>
+<td>0.701</td>
+<td>0.713</td>
+<td>0.624</td>
+</tr>
+<tr>
+<th scope="row">Fixed weights (as served)</th>
+<td>0.736</td>
+<td>0.707</td>
+<td>0.718</td>
+<td>0.629</td>
+</tr>
+<tr>
+<th scope="row">Learned gate</th>
+<td>0.736</td>
+<td>0.701</td>
+<td>0.714</td>
+<td>0.621</td>
+</tr>
+<tr>
+<th scope="row">Sparse mixture of experts</th>
+<td>0.731</td>
+<td>0.700</td>
+<td>0.713</td>
+<td>0.622</td>
+</tr>
+<tr>
+<th scope="row">Boosted stacker</th>
+<td>0.736</td>
+<td>0.689</td>
+<td>0.715</td>
+<td>0.618</td>
+</tr>
+<tr>
+<th scope="row">Hindsight router, crop × 1°</th>
+<td>0.751</td>
+<td>0.727</td>
+<td>0.735</td>
+<td>0.670</td>
+</tr>
+<tr>
+<th scope="row">Hindsight router, crop × 1° × year</th>
+<td>0.764</td>
+<td>0.746</td>
+<td>0.748</td>
+<td>0.691</td>
+</tr>
+</tbody>
+</table></div></details></section>
+<section id="hcran"><h2>HCRAN · development, ablations and uncertainty</h2><p>HCRAN combines four predictors. Its tree anchor averages five inner-fold LightGBM fits. A hierarchical expert combines a regional baseline, crop–climate sub-experts and a seasonal component. A retrieval expert interpolates honest residuals from comparable observations. A neural-process expert uses a set of 56 retrieved observations. A gate trained on held-out groups mixes the four predictions and initially favours the tree anchor. The main experiments used all rows and two seeds per fold on A5000 GPUs.</p>
+<figure class="study-figure"><h3>The full model tracks its five-model tree anchor</h3><img src="img/yield-models/hcran.png" alt="The full model tracks its five-model tree anchor" width="1296" height="504" loading="lazy"><figcaption>Log-yield R² for HCRAN, the anchor alone and the strongest single tree variant. Source: Notebook 18, §10.</figcaption></figure>
+<details class="evidence"><summary>HCRAN versus its anchor and the best single tree model</summary><div class="table-scroll" role="region" aria-label="HCRAN versus its anchor and the best single tree model" tabindex="0"><table>
+<thead>
+<tr>
+<th scope="col"> </th>
+<th scope="col">HCRAN</th>
+<th scope="col">Its tree anchor (5 bagged)</th>
+<th scope="col">Best single trees</th>
+<th scope="col">Gain over trees</th>
+<th scope="col">Folds won</th>
+<th scope="col">Anomaly R², HCRAN</th>
+<th scope="col">Anomaly R², trees</th>
+<th scope="col">Median crop, HCRAN</th>
+<th scope="col">Median crop, trees</th>
+</tr>
+<tr>
+<th scope="col">Scenario</th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">New fields</th>
+<td>0.728</td>
+<td>0.728</td>
+<td>0.727</td>
+<td>+0.001</td>
+<td>3 of 5</td>
+<td>-0.614</td>
+<td>-0.706</td>
+<td>0.466</td>
+<td>0.465</td>
+</tr>
+<tr>
+<th scope="row">New seasons</th>
+<td>0.701</td>
+<td>0.701</td>
+<td>0.697</td>
+<td>+0.004</td>
+<td>2 of 5</td>
+<td>-0.569</td>
+<td>-0.592</td>
+<td>0.407</td>
+<td>0.418</td>
+</tr>
+<tr>
+<th scope="row">Forward (2019–24)</th>
+<td>0.704</td>
+<td>0.707</td>
+<td>0.704</td>
+<td>+0.000</td>
+<td>2 of 6</td>
+<td>-0.840</td>
+<td>-0.824</td>
+<td>0.386</td>
+<td>0.351</td>
+</tr>
+<tr>
+<th scope="row">New regions</th>
+<td>0.716</td>
+<td>0.716</td>
+<td>0.713</td>
+<td>+0.003</td>
+<td>4 of 5</td>
+<td>-0.657</td>
+<td>-0.607</td>
+<td>0.426</td>
+<td>0.425</td>
+</tr>
+<tr>
+<th scope="row">New countries</th>
+<td>0.633</td>
+<td>0.630</td>
+<td>0.624</td>
+<td>+0.009</td>
+<td>3 of 5</td>
+<td>-0.726</td>
+<td>-0.782</td>
+<td>0.252</td>
+<td>0.231</td>
+</tr>
+</tbody>
+</table></div></details>
+<details class="evidence"><summary>Scores and average gate weights for the four experts</summary><div class="table-scroll" role="region" aria-label="Scores and average gate weights for the four experts" tabindex="0"><table>
+<thead>
+<tr>
+<th scope="col"> </th>
+<th scope="col">R²: trees</th>
+<th scope="col">R²: hier</th>
+<th scope="col">R²: resid</th>
+<th scope="col">R²: process</th>
+<th scope="col">Gate: trees</th>
+<th scope="col">Gate: hier</th>
+<th scope="col">Gate: resid</th>
+<th scope="col">Gate: process</th>
+</tr>
+<tr>
+<th scope="col">Scenario</th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">New fields</th>
+<td>0.728</td>
+<td>0.700</td>
+<td>0.715</td>
+<td>0.706</td>
+<td>0.557</td>
+<td>0.121</td>
+<td>0.187</td>
+<td>0.135</td>
+</tr>
+<tr>
+<th scope="row">New seasons</th>
+<td>0.701</td>
+<td>0.663</td>
+<td>0.689</td>
+<td>0.678</td>
+<td>0.534</td>
+<td>0.141</td>
+<td>0.122</td>
+<td>0.203</td>
+</tr>
+<tr>
+<th scope="row">Forward (2019–24)</th>
+<td>0.707</td>
+<td>0.649</td>
+<td>0.705</td>
+<td>0.679</td>
+<td>0.558</td>
+<td>0.048</td>
+<td>0.148</td>
+<td>0.246</td>
+</tr>
+<tr>
+<th scope="row">New regions</th>
+<td>0.716</td>
+<td>0.684</td>
+<td>0.707</td>
+<td>0.691</td>
+<td>0.550</td>
+<td>0.104</td>
+<td>0.190</td>
+<td>0.156</td>
+</tr>
+<tr>
+<th scope="row">New countries</th>
+<td>0.630</td>
+<td>0.576</td>
+<td>0.617</td>
+<td>0.588</td>
+<td>0.609</td>
+<td>0.124</td>
+<td>0.098</td>
+<td>0.169</td>
+</tr>
+</tbody>
+</table></div></details>
+<p>The predefined performance criterion was a gain of <strong>at least 0.01 R² in three of four scenarios</strong>, along with better within-crop and year-to-year results and calibrated intervals. The largest recorded gain over single trees is <strong>0.009</strong> in new countries. Removing the tree anchor reduces R² by <strong>0.031 on new fields</strong> and <strong>0.044 on new seasons</strong> relative to the anchor in the ablation runs. The other changes are smaller in those first two folds and one seed.</p>
+<details class="evidence"><summary>HCRAN component ablations</summary><div class="table-scroll" role="region" aria-label="HCRAN component ablations" tabindex="0"><table>
+<thead>
+<tr>
+<th scope="col"> </th>
+<th scope="col">New fields</th>
+<th scope="col">New seasons</th>
+<th scope="col">New fields: vs anchor</th>
+<th scope="col">New seasons: vs anchor</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">Tree anchor alone</th>
+<td>0.739</td>
+<td>0.646</td>
+<td>+0.000</td>
+<td>+0.000</td>
+</tr>
+<tr>
+<th scope="row">Full HCRAN</th>
+<td>0.738</td>
+<td>0.646</td>
+<td>-0.001</td>
+<td>+0.000</td>
+</tr>
+<tr>
+<th scope="row">No tree anchor (pure neural network)</th>
+<td>0.707</td>
+<td>0.603</td>
+<td>-0.031</td>
+<td>-0.044</td>
+</tr>
+<tr>
+<th scope="row">No retrieval</th>
+<td>0.739</td>
+<td>0.645</td>
+<td>+0.001</td>
+<td>-0.001</td>
+</tr>
+<tr>
+<th scope="row">No hierarchy / anomaly target</th>
+<td>0.741</td>
+<td>0.642</td>
+<td>+0.002</td>
+<td>-0.004</td>
+</tr>
+<tr>
+<th scope="row">No crop × climate experts</th>
+<td>0.738</td>
+<td>0.646</td>
+<td>-0.001</td>
+<td>+0.000</td>
+</tr>
+<tr>
+<th scope="row">Fixed retrieval keys</th>
+<td>0.742</td>
+<td>0.644</td>
+<td>+0.004</td>
+<td>-0.002</td>
+</tr>
+<tr>
+<th scope="row">Retrieval without residuals</th>
+<td>0.739</td>
+<td>0.641</td>
+<td>+0.001</td>
+<td>-0.005</td>
+</tr>
+</tbody>
+</table></div></details>
+<details class="evidence"><summary>HCRAN and ensemble coverage by distance</summary><div class="table-scroll" role="region" aria-label="HCRAN and ensemble coverage by distance" tabindex="0"><table>
+<thead>
+<tr>
+<th scope="col"> </th>
+<th colspan="6" scope="colgroup">HCRAN</th>
+<th colspan="6" scope="colgroup">Ensemble (conformal)</th>
+</tr>
+<tr>
+<th scope="col"> </th>
+<th scope="col">All</th>
+<th scope="col">&lt;10 km</th>
+<th scope="col">10–50 km</th>
+<th scope="col">50–200 km</th>
+<th scope="col">200–1000 km</th>
+<th scope="col">&gt;1000 km</th>
+<th scope="col">All</th>
+<th scope="col">&lt;10 km</th>
+<th scope="col">10–50 km</th>
+<th scope="col">50–200 km</th>
+<th scope="col">200–1000 km</th>
+<th scope="col">&gt;1000 km</th>
+</tr>
+<tr>
+<th scope="col">Scenario</th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">New fields</th>
+<td>81%</td>
+<td>84%</td>
+<td>81%</td>
+<td>78%</td>
+<td>82%</td>
+<td>80%</td>
+<td>80%</td>
+<td>80%</td>
+<td>80%</td>
+<td>80%</td>
+<td>80%</td>
+<td>80%</td>
+</tr>
+<tr>
+<th scope="row">New seasons</th>
+<td>81%</td>
+<td>80%</td>
+<td>83%</td>
+<td>80%</td>
+<td>78%</td>
+<td>88%</td>
+<td>80%</td>
+<td>80%</td>
+<td>80%</td>
+<td>79%</td>
+<td>79%</td>
+<td>79%</td>
+</tr>
+<tr>
+<th scope="row">Forward (2019–24)</th>
+<td>82%</td>
+<td>82%</td>
+<td>85%</td>
+<td>69%</td>
+<td>77%</td>
+<td>94%</td>
+<td>76%</td>
+<td>83%</td>
+<td>56%</td>
+<td>42%</td>
+<td>54%</td>
+<td>44%</td>
+</tr>
+<tr>
+<th scope="row">New regions</th>
+<td>82%</td>
+<td>84%</td>
+<td>82%</td>
+<td>81%</td>
+<td>83%</td>
+<td>82%</td>
+<td>80%</td>
+<td>80%</td>
+<td>80%</td>
+<td>80%</td>
+<td>80%</td>
+<td>80%</td>
+</tr>
+<tr>
+<th scope="row">New countries</th>
+<td>81%</td>
+<td>84%</td>
+<td>77%</td>
+<td>83%</td>
+<td>78%</td>
+<td>84%</td>
+<td>79%</td>
+<td>79%</td>
+<td>83%</td>
+<td>80%</td>
+<td>79%</td>
+<td>76%</td>
+</tr>
+</tbody>
+</table></div></details>
+<p>HCRAN's intervals use its predicted standard deviation, with an 80% range of roughly ±1.28 standard deviations on the log scale. Its largest contrast with the conformal ensemble appears in Forward, where coverage is <strong>82% vs 76% overall</strong>, and <strong>69% vs 42% at 50–200 km</strong>.</p></section>
+<section id="uncertainty"><h2>Prediction ranges</h2><p>The notebook calibrates ensemble intervals by distance band and measurement method using other folds. Forward uses residuals from earlier forecast years, so the first Forward year lacks those intervals.</p>
+<figure class="study-figure"><h3>Forward coverage drops below the nominal 80% away from data</h3><img src="img/yield-models/coverage.png" alt="Forward coverage drops below the nominal 80% away from data" width="1296" height="504" loading="lazy"><figcaption>Mid-season observed coverage by distance band. The ensemble uses conformal intervals. Source: Notebook 18, §§10–11.</figcaption></figure>
+<details class="evidence"><summary>Ensemble interval coverage by distance</summary><div class="table-scroll" role="region" aria-label="Ensemble interval coverage by distance" tabindex="0"><table>
+<thead>
+<tr>
+<th scope="col">band</th>
+<th scope="col">&lt;10 km</th>
+<th scope="col">10–50 km</th>
+<th scope="col">50–200 km</th>
+<th scope="col">200–1000 km</th>
+<th scope="col">&gt;1000 km</th>
+<th scope="col">All</th>
+</tr>
+<tr>
+<th scope="col">Scenario</th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">New fields</th>
+<td>80%</td>
+<td>80%</td>
+<td>80%</td>
+<td>80%</td>
+<td>80%</td>
+<td>80%</td>
+</tr>
+<tr>
+<th scope="row">New seasons</th>
+<td>80%</td>
+<td>80%</td>
+<td>79%</td>
+<td>79%</td>
+<td>79%</td>
+<td>80%</td>
+</tr>
+<tr>
+<th scope="row">Forward (2019–24)</th>
+<td>83%</td>
+<td>56%</td>
+<td>42%</td>
+<td>54%</td>
+<td>44%</td>
+<td>76%</td>
+</tr>
+<tr>
+<th scope="row">New regions</th>
+<td>80%</td>
+<td>80%</td>
+<td>80%</td>
+<td>80%</td>
+<td>80%</td>
+<td>80%</td>
+</tr>
+<tr>
+<th scope="row">New countries</th>
+<td>79%</td>
+<td>83%</td>
+<td>80%</td>
+<td>79%</td>
+<td>76%</td>
+<td>79%</td>
+</tr>
+</tbody>
+</table></div></details>
+<details class="evidence"><summary>Median interval width by distance, in tonnes per hectare</summary><div class="table-scroll" role="region" aria-label="Median interval width by distance, in tonnes per hectare" tabindex="0"><table>
+<thead>
+<tr>
+<th scope="col">band</th>
+<th scope="col">&lt;10 km</th>
+<th scope="col">10–50 km</th>
+<th scope="col">50–200 km</th>
+<th scope="col">200–1000 km</th>
+<th scope="col">&gt;1000 km</th>
+<th scope="col">All</th>
+</tr>
+<tr>
+<th scope="col">Scenario</th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">New fields</th>
+<td>2.9</td>
+<td>2.6</td>
+<td>3.7</td>
+<td>2.5</td>
+<td>3.5</td>
+<td>2.9</td>
+</tr>
+<tr>
+<th scope="row">New seasons</th>
+<td>3.4</td>
+<td>3.0</td>
+<td>3.2</td>
+<td>2.3</td>
+<td>3.2</td>
+<td>3.2</td>
+</tr>
+<tr>
+<th scope="row">Forward (2019–24)</th>
+<td>5.0</td>
+<td>1.6</td>
+<td>1.0</td>
+<td>2.2</td>
+<td>7.5</td>
+<td>4.2</td>
+</tr>
+<tr>
+<th scope="row">New regions</th>
+<td>3.0</td>
+<td>3.0</td>
+<td>3.2</td>
+<td>2.8</td>
+<td>6.4</td>
+<td>3.2</td>
+</tr>
+<tr>
+<th scope="row">New countries</th>
+<td>3.6</td>
+<td>3.2</td>
+<td>3.6</td>
+<td>4.7</td>
+<td>4.6</td>
+<td>4.3</td>
+</tr>
+</tbody>
+</table></div></details>
+<p>The typical median width across scenarios is <strong>2.9–4.3 t/ha</strong>. Forward coverage drops to <strong>42% at 50–200 km</strong>, where the median interval is just <strong>1.0 t/ha</strong>. Coverage and width answer different questions, so both matter when deciding how much confidence to place in a forecast.</p></section>
+<section id="target"><h2>Where the 0.75 target is met</h2><p>None of the pooled field results, measured-label subsets, or crop medians in the global forecast table reaches the project's 0.75 log-R² target. The near-data column summarises the two bands below 50 km through a row-weighted mean of band scores, which differs from pooling predictions before computing R².</p>
+<figure class="study-figure"><h3>The global field benchmark remains below 0.75</h3><img src="img/yield-models/target.png" alt="The global field benchmark remains below 0.75" width="1296" height="504" loading="lazy"><figcaption>Ensemble log-yield R² for all field rows and the measured-label subset. Source: Notebook 18, §12.</figcaption></figure>
+<details class="evidence"><summary>Target score, measured subsets and RMSE</summary><div class="table-scroll" role="region" aria-label="Target score, measured subsets and RMSE" tabindex="0"><table>
+<thead>
+<tr>
+<th scope="col"> </th>
+<th scope="col">All fields</th>
+<th scope="col">Measured labels only</th>
+<th scope="col">Within 50 km of data</th>
+<th scope="col">Median main crop</th>
+<th scope="col">Maize, R² in t/ha</th>
+<th scope="col">Wheat, R² in t/ha</th>
+<th scope="col">RMSE (t/ha)</th>
+</tr>
+<tr>
+<th scope="col">Scenario</th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">New fields</th>
+<td>0.736</td>
+<td>0.665</td>
+<td>0.710</td>
+<td>0.486</td>
+<td>0.711</td>
+<td>0.491</td>
+<td>3.52</td>
+</tr>
+<tr>
+<th scope="row">New seasons</th>
+<td>0.707</td>
+<td>0.646</td>
+<td>0.694</td>
+<td>0.433</td>
+<td>0.689</td>
+<td>0.474</td>
+<td>3.45</td>
+</tr>
+<tr>
+<th scope="row">Forward (2019–24)</th>
+<td>0.705</td>
+<td>0.579</td>
+<td>0.699</td>
+<td>0.394</td>
+<td>0.561</td>
+<td>0.467</td>
+<td>2.97</td>
+</tr>
+<tr>
+<th scope="row">New regions</th>
+<td>0.719</td>
+<td>0.645</td>
+<td>0.690</td>
+<td>0.449</td>
+<td>0.672</td>
+<td>0.416</td>
+<td>3.54</td>
+</tr>
+<tr>
+<th scope="row">New countries</th>
+<td>0.632</td>
+<td>0.542</td>
+<td>0.515</td>
+<td>0.252</td>
+<td>0.482</td>
+<td>0.138</td>
+<td>3.71</td>
+</tr>
+</tbody>
+</table></div></details>
+<p>YieldSAT and MasAgro pass the target on their own unseen-field splits. Territorial scores also exceed 0.75, alongside the separate finding that the model does not beat the trend on new countries. Those comparisons use different populations and baselines.</p></section>
+<section id="serving"><h2>What the platform serves · Phase 3 bundle</h2><p>The recorded bundle, <code>phase3_v20261123</code>, contains two model families and five forecast leads. Trees blend base and context LightGBM models using fixed weights. HCRAN returns a prediction range, expert predictions and weights, a regional baseline and a seasonal component. Both have CPU inference paths.</p>
+<figure class="study-figure"><h3>Trees process the 2,000-row CPU check more quickly</h3><img src="img/yield-models/serving.png" alt="Trees process the 2,000-row CPU check more quickly" width="1296" height="376" loading="lazy"><figcaption>Recorded mid-season wall time for the two bundle inference paths. The check includes training rows. Source: Notebook 18, §13.</figcaption></figure>
+<details class="evidence"><summary>Phase 3 bundle contents and tree weights by lead</summary><div class="table-scroll" role="region" aria-label="Phase 3 bundle contents and tree weights by lead" tabindex="0"><table>
+<thead>
+<tr>
+<th scope="col"></th>
+<th scope="col">At sowing</th>
+<th scope="col">Early season</th>
+<th scope="col">Mid-season</th>
+<th scope="col">Pre-harvest</th>
+<th scope="col">After harvest</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">Training rows</th>
+<td>700,316</td>
+<td>700,316</td>
+<td>700,316</td>
+<td>700,316</td>
+<td>700,316</td>
+</tr>
+<tr>
+<th scope="row">Weight: trees (base)</th>
+<td>0.45</td>
+<td>0.37</td>
+<td>0.21</td>
+<td>0.44</td>
+<td>0.33</td>
+</tr>
+<tr>
+<th scope="row">Weight: trees + context</th>
+<td>0.55</td>
+<td>0.63</td>
+<td>0.79</td>
+<td>0.56</td>
+<td>0.67</td>
+</tr>
+<tr>
+<th scope="row">Forward R² (log)</th>
+<td>0.694</td>
+<td>0.699</td>
+<td>0.705</td>
+<td>0.707</td>
+<td>0.707</td>
+</tr>
+<tr>
+<th scope="row">HCRAN</th>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+</tr>
+</tbody>
+</table></div></details>
+<details class="evidence"><summary>Tree prediction range multipliers by distance</summary><div class="table-scroll" role="region" aria-label="Tree prediction range multipliers by distance" tabindex="0"><table>
+<thead>
+<tr>
+<th scope="col"></th>
+<th scope="col">At sowing</th>
+<th scope="col">Early season</th>
+<th scope="col">Mid-season</th>
+<th scope="col">Pre-harvest</th>
+<th scope="col">After harvest</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">&lt;10 km</th>
+<td>÷2.1 to ×2.1</td>
+<td>÷2.1 to ×2.1</td>
+<td>÷2.1 to ×2.1</td>
+<td>÷2.1 to ×2.1</td>
+<td>÷2.1 to ×2.1</td>
+</tr>
+<tr>
+<th scope="row">10–50 km</th>
+<td>÷2.4 to ×2.4</td>
+<td>÷2.3 to ×2.3</td>
+<td>÷2.3 to ×2.3</td>
+<td>÷2.3 to ×2.3</td>
+<td>÷2.3 to ×2.3</td>
+</tr>
+<tr>
+<th scope="row">50–200 km</th>
+<td>÷3.3 to ×3.3</td>
+<td>÷3.2 to ×3.2</td>
+<td>÷3.1 to ×3.1</td>
+<td>÷3.1 to ×3.1</td>
+<td>÷3.1 to ×3.1</td>
+</tr>
+<tr>
+<th scope="row">200–1000 km</th>
+<td>÷3.3 to ×3.3</td>
+<td>÷3.2 to ×3.2</td>
+<td>÷3.1 to ×3.1</td>
+<td>÷3.1 to ×3.1</td>
+<td>÷3.1 to ×3.1</td>
+</tr>
+<tr>
+<th scope="row">&gt;1000 km</th>
+<td>÷3.3 to ×3.3</td>
+<td>÷3.2 to ×3.2</td>
+<td>÷3.1 to ×3.1</td>
+<td>÷3.1 to ×3.1</td>
+<td>÷3.1 to ×3.1</td>
+</tr>
+</tbody>
+</table></div></details>
+<p>The notebook records that the HCRAN configuration used 700,316 rows per lead, with 57,906 held back from recent seasons to calibrate the gate. The four pre-harvest configurations use 271 field inputs, and the after-harvest configuration uses 335. The 2,000-row serving check runs on rows seen in training, with their own sites excluded from the retrieval context. At mid-season, the batch took <strong>3.852 seconds for trees</strong> and <strong>10.615 seconds for HCRAN</strong>, with about <strong>0.60 seconds</strong> for one HCRAN request on the recorded CPU. This is a bundle check. A live deployment identifies its served version through <code>model_version</code> and <code>GET /yield/model</code>.</p>
+<details class="evidence"><summary>Mid-season CPU check on training rows</summary><div class="table-scroll" role="region" aria-label="Mid-season CPU check on training rows" tabindex="0"><table>
+<thead>
+<tr>
+<th scope="col"></th>
+<th scope="col">Trees</th>
+<th scope="col">HCRAN</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">R² (log), in-sample</th>
+<td>0.858</td>
+<td>0.846</td>
+</tr>
+<tr>
+<th scope="row">80 % range holds</th>
+<td>0.920</td>
+<td>0.902</td>
+</tr>
+<tr>
+<th scope="row">Median range width (t/ha)</th>
+<td>4.962</td>
+<td>3.762</td>
+</tr>
+<tr>
+<th scope="row">Time for 2,000 rows (s)</th>
+<td>3.852</td>
+<td>10.615</td>
+</tr>
+</tbody>
+</table></div></details>
+<details class="evidence"><summary>Serving check gate weights by measurement method</summary><div class="table-scroll" role="region" aria-label="Serving check gate weights by measurement method" tabindex="0"><table>
+<thead>
+<tr>
+<th scope="col"></th>
+<th scope="col">rows</th>
+<th scope="col">trees</th>
+<th scope="col">hier</th>
+<th scope="col">resid</th>
+<th scope="col">process</th>
+<th scope="col">σ (median, log)</th>
+</tr>
+<tr>
+<th scope="col">method</th>
+<th scope="col"></th>
+<th scope="col"></th>
+<th scope="col"></th>
+<th scope="col"></th>
+<th scope="col"></th>
+<th scope="col"></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">crop_cut</th>
+<td>234</td>
+<td>0.42</td>
+<td>0.08</td>
+<td>0.47</td>
+<td>0.03</td>
+<td>0.54</td>
+</tr>
+<tr>
+<th scope="row">farmer_report</th>
+<td>170</td>
+<td>0.68</td>
+<td>0.05</td>
+<td>0.19</td>
+<td>0.08</td>
+<td>0.43</td>
+</tr>
+<tr>
+<th scope="row">official_statistic</th>
+<td>336</td>
+<td>0.63</td>
+<td>0.21</td>
+<td>0.11</td>
+<td>0.06</td>
+<td>0.24</td>
+</tr>
+<tr>
+<th scope="row">survey</th>
+<td>509</td>
+<td>0.27</td>
+<td>0.12</td>
+<td>0.21</td>
+<td>0.40</td>
+<td>0.86</td>
+</tr>
+<tr>
+<th scope="row">trial</th>
+<td>746</td>
+<td>0.68</td>
+<td>0.17</td>
+<td>0.03</td>
+<td>0.12</td>
+<td>0.55</td>
+</tr>
+<tr>
+<th scope="row">yield_monitor</th>
+<td>5</td>
+<td>0.75</td>
+<td>0.17</td>
+<td>0.02</td>
+<td>0.06</td>
+<td>0.33</td>
+</tr>
+</tbody>
+</table></div></details>
+<details class="evidence"><summary>CPU and training-row checks at every lead</summary><div class="table-scroll" role="region" aria-label="CPU and training-row checks at every lead" tabindex="0"><table>
+<thead>
+<tr>
+<th scope="col"> </th>
+<th scope="col">Rows</th>
+<th scope="col">R² trees (in-sample)</th>
+<th scope="col">R² HCRAN (in-sample)</th>
+<th scope="col">Correlation trees–HCRAN</th>
+<th scope="col">HCRAN 80 % range holds</th>
+<th scope="col">HCRAN one request (s)</th>
+<th scope="col">Load (s)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">At sowing</th>
+<td>2,000</td>
+<td>0.856</td>
+<td>0.847</td>
+<td>0.996</td>
+<td>0.887</td>
+<td>0.592</td>
+<td>1.126</td>
+</tr>
+<tr>
+<th scope="row">Early season</th>
+<td>2,000</td>
+<td>0.858</td>
+<td>0.844</td>
+<td>0.996</td>
+<td>0.906</td>
+<td>0.597</td>
+<td>1.184</td>
+</tr>
+<tr>
+<th scope="row">Mid-season</th>
+<td>2,000</td>
+<td>0.858</td>
+<td>0.846</td>
+<td>0.996</td>
+<td>0.901</td>
+<td>0.596</td>
+<td>1.067</td>
+</tr>
+<tr>
+<th scope="row">Pre-harvest</th>
+<td>2,000</td>
+<td>0.858</td>
+<td>0.852</td>
+<td>0.997</td>
+<td>0.889</td>
+<td>0.597</td>
+<td>1.053</td>
+</tr>
+<tr>
+<th scope="row">After harvest</th>
+<td>2,000</td>
+<td>0.858</td>
+<td>0.851</td>
+<td>0.996</td>
+<td>0.897</td>
+<td>0.562</td>
+<td>0.939</td>
+</tr>
+</tbody>
+</table></div></details></section>
+<section id="leads"><h2>Every lead, from sowing to after harvest</h2><p>Each lead has its own feature table and cutoff. The saved chronological comparison evaluates 157,534 eligible field observations. The tree blend weights were fitted using these same Forward predictions, which can slightly favour the blend in the comparison.</p>
+<figure class="study-figure"><h3>Overall accuracy changes little from sowing to harvest</h3><img src="img/yield-models/leads.png" alt="Overall accuracy changes little from sowing to harvest" width="856" height="375" loading="lazy"><figcaption>The original figure uses a narrow vertical scale. Solid lines describe Forward, and the dashed line shows the trees in held-out seasons. Original notebook figure, §14.</figcaption></figure>
+<details class="evidence"><summary>Forward accuracy by lead</summary><div class="table-scroll" role="region" aria-label="Forward accuracy by lead" tabindex="0"><table>
+<thead>
+<tr>
+<th scope="col"> </th>
+<th scope="col">Rows</th>
+<th scope="col">Trees (base)</th>
+<th scope="col">Trees + context</th>
+<th scope="col">Served trees</th>
+<th scope="col">HCRAN tree anchor (5 bagged)</th>
+<th scope="col">HCRAN</th>
+<th scope="col">HCRAN − served trees</th>
+<th scope="col">Years HCRAN wins</th>
+</tr>
+<tr>
+<th scope="col">Lead</th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">At sowing</th>
+<td>157,534</td>
+<td>0.685</td>
+<td>0.687</td>
+<td>0.694</td>
+<td>0.700</td>
+<td>0.691</td>
+<td>-0.003</td>
+<td>3 of 6</td>
+</tr>
+<tr>
+<th scope="row">Early season</th>
+<td>157,534</td>
+<td>0.687</td>
+<td>0.695</td>
+<td>0.699</td>
+<td>0.703</td>
+<td>0.697</td>
+<td>-0.001</td>
+<td>4 of 6</td>
+</tr>
+<tr>
+<th scope="row">Mid-season</th>
+<td>157,534</td>
+<td>0.686</td>
+<td>0.704</td>
+<td>0.705</td>
+<td>0.707</td>
+<td>0.704</td>
+<td>-0.001</td>
+<td>2 of 6</td>
+</tr>
+<tr>
+<th scope="row">Pre-harvest</th>
+<td>157,534</td>
+<td>0.699</td>
+<td>0.702</td>
+<td>0.707</td>
+<td>0.709</td>
+<td>0.704</td>
+<td>-0.004</td>
+<td>3 of 6</td>
+</tr>
+<tr>
+<th scope="row">After harvest</th>
+<td>157,534</td>
+<td>0.692</td>
+<td>0.704</td>
+<td>0.707</td>
+<td>0.704</td>
+<td>0.696</td>
+<td>-0.012</td>
+<td>1 of 6</td>
+</tr>
+</tbody>
+</table></div></details>
+<details class="evidence"><summary>Forward anomaly scores and interval widths</summary><div class="table-scroll" role="region" aria-label="Forward anomaly scores and interval widths" tabindex="0"><table>
+<thead>
+<tr>
+<th scope="col"> </th>
+<th scope="col">Anomaly R², served trees</th>
+<th scope="col">Anomaly R², HCRAN</th>
+<th scope="col">HCRAN 80 % range holds</th>
+<th scope="col">HCRAN median range (t/ha)</th>
+</tr>
+<tr>
+<th scope="col">Lead</th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">At sowing</th>
+<td>-0.822</td>
+<td>-0.770</td>
+<td>0.822</td>
+<td>3.789</td>
+</tr>
+<tr>
+<th scope="row">Early season</th>
+<td>-0.881</td>
+<td>-0.836</td>
+<td>0.826</td>
+<td>3.835</td>
+</tr>
+<tr>
+<th scope="row">Mid-season</th>
+<td>-0.836</td>
+<td>-0.840</td>
+<td>0.819</td>
+<td>3.776</td>
+</tr>
+<tr>
+<th scope="row">Pre-harvest</th>
+<td>-0.805</td>
+<td>-0.802</td>
+<td>0.833</td>
+<td>3.847</td>
+</tr>
+<tr>
+<th scope="row">After harvest</th>
+<td>-0.810</td>
+<td>-0.791</td>
+<td>0.824</td>
+<td>3.768</td>
+</tr>
+</tbody>
+</table></div></details>
+<details class="evidence"><summary>Forward HCRAN coverage by lead and distance</summary><div class="table-scroll" role="region" aria-label="Forward HCRAN coverage by lead and distance" tabindex="0"><table>
+<thead>
+<tr>
+<th scope="col">band</th>
+<th scope="col">&lt;10 km</th>
+<th scope="col">10–50 km</th>
+<th scope="col">50–200 km</th>
+<th scope="col">200–1000 km</th>
+<th scope="col">&gt;1000 km</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">At sowing</th>
+<td>0.820</td>
+<td>0.861</td>
+<td>0.682</td>
+<td>0.779</td>
+<td>0.863</td>
+</tr>
+<tr>
+<th scope="row">Early season</th>
+<td>0.825</td>
+<td>0.859</td>
+<td>0.686</td>
+<td>0.817</td>
+<td>0.907</td>
+</tr>
+<tr>
+<th scope="row">Mid-season</th>
+<td>0.818</td>
+<td>0.852</td>
+<td>0.685</td>
+<td>0.771</td>
+<td>0.938</td>
+</tr>
+<tr>
+<th scope="row">Pre-harvest</th>
+<td>0.829</td>
+<td>0.877</td>
+<td>0.695</td>
+<td>0.780</td>
+<td>0.898</td>
+</tr>
+<tr>
+<th scope="row">After harvest</th>
+<td>0.820</td>
+<td>0.877</td>
+<td>0.676</td>
+<td>0.737</td>
+<td>0.805</td>
+</tr>
+</tbody>
+</table></div></details>
+<details class="evidence"><summary>Forward HCRAN weights by lead</summary><div class="table-scroll" role="region" aria-label="Forward HCRAN weights by lead" tabindex="0"><table>
+<thead>
+<tr>
+<th scope="col"> </th>
+<th scope="col">Gate: trees</th>
+<th scope="col">Gate: hier</th>
+<th scope="col">Gate: resid</th>
+<th scope="col">Gate: process</th>
+</tr>
+<tr>
+<th scope="col">Lead</th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">At sowing</th>
+<td>0.50</td>
+<td>0.05</td>
+<td>0.14</td>
+<td>0.32</td>
+</tr>
+<tr>
+<th scope="row">Early season</th>
+<td>0.47</td>
+<td>0.07</td>
+<td>0.19</td>
+<td>0.27</td>
+</tr>
+<tr>
+<th scope="row">Mid-season</th>
+<td>0.56</td>
+<td>0.05</td>
+<td>0.15</td>
+<td>0.25</td>
+</tr>
+<tr>
+<th scope="row">Pre-harvest</th>
+<td>0.49</td>
+<td>0.07</td>
+<td>0.12</td>
+<td>0.32</td>
+</tr>
+<tr>
+<th scope="row">After harvest</th>
+<td>0.52</td>
+<td>0.06</td>
+<td>0.14</td>
+<td>0.29</td>
+</tr>
+</tbody>
+</table></div></details>
+<details class="evidence"><summary>Tree scores by lead on held-out seasons</summary><div class="table-scroll" role="region" aria-label="Tree scores by lead on held-out seasons" tabindex="0"><table>
+<thead>
+<tr>
+<th scope="col"> </th>
+<th scope="col">Rows</th>
+<th scope="col">Trees (base)</th>
+<th scope="col">Trees + context</th>
+<th scope="col">Served trees</th>
+<th scope="col">Anomaly R², served trees</th>
+</tr>
+<tr>
+<th scope="col">Lead</th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">At sowing</th>
+<td>624,191</td>
+<td>0.690</td>
+<td>0.689</td>
+<td>0.695</td>
+<td>-0.612</td>
+</tr>
+<tr>
+<th scope="row">Early season</th>
+<td>624,191</td>
+<td>0.693</td>
+<td>0.691</td>
+<td>0.697</td>
+<td>-0.600</td>
+</tr>
+<tr>
+<th scope="row">Mid-season</th>
+<td>624,191</td>
+<td>0.697</td>
+<td>0.697</td>
+<td>0.700</td>
+<td>-0.585</td>
+</tr>
+<tr>
+<th scope="row">Pre-harvest</th>
+<td>624,191</td>
+<td>0.702</td>
+<td>0.703</td>
+<td>0.708</td>
+<td>-0.554</td>
+</tr>
+<tr>
+<th scope="row">After harvest</th>
+<td>624,191</td>
+<td>0.699</td>
+<td>0.699</td>
+<td>0.704</td>
+<td>-0.589</td>
+</tr>
+</tbody>
+</table></div></details>
+<p>Forward R² for the served trees moves from <strong>0.694 at sowing to 0.707 before harvest</strong>. The bagged anchor leads the served blend at four of five leads. HCRAN's observed overall interval coverage is <strong>82–83%</strong> at all leads, with median widths near <strong>3.8 t/ha</strong>.</p>
+<p>The anomaly-targeted HCRAN variant first trained the hierarchy to predict departures from each site-year's normal. The rule required <strong>at least +0.01 in Forward anomaly R²</strong> and a <strong>maximum 0.002 loss in log-R²</strong> in every checked scenario. The variant improved new-season anomaly R² by 0.030, worsened Forward anomaly R² by 0.013, and lost 0.004 log-R² in both. The bundle used the base variant.</p>
+<details class="evidence"><summary>Anomaly-targeted HCRAN versus the base variant</summary><div class="table-scroll" role="region" aria-label="Anomaly-targeted HCRAN versus the base variant" tabindex="0"><table>
+<thead>
+<tr>
+<th scope="col"> </th>
+<th scope="col">Rows</th>
+<th scope="col">Anomaly R², base</th>
+<th scope="col">Anomaly R², pre</th>
+<th scope="col">Change, anomaly R²</th>
+<th scope="col">Log-R², base</th>
+<th scope="col">Log-R², pre</th>
+<th scope="col">Change, log-R²</th>
+</tr>
+<tr>
+<th scope="col">Scenario</th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+<th scope="col"> </th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">Forward (2019–24)</th>
+<td>157,534</td>
+<td>-0.840</td>
+<td>-0.853</td>
+<td>-0.013</td>
+<td>0.704</td>
+<td>0.700</td>
+<td>-0.004</td>
+</tr>
+<tr>
+<th scope="row">New seasons</th>
+<td>256,957</td>
+<td>-0.661</td>
+<td>-0.631</td>
+<td>+0.030</td>
+<td>0.646</td>
+<td>0.642</td>
+<td>-0.004</td>
+</tr>
+</tbody>
+</table></div></details></section>
+<section id="limits"><h2>Limits and next steps</h2><figure class="study-figure"><h3>Field anomaly R² remains below zero at every lead</h3><img src="img/yield-models/anomaly.png" alt="Field anomaly R² remains below zero at every lead" width="1296" height="504" loading="lazy"><figcaption>Forward scores from the notebook&#x27;s unit-level anomaly metric. Eligibility currently requires multiple rows per unit. Source: Notebook 18, §§14–15.</figcaption></figure>
+<p>The notebook's field anomaly score remains negative at every lead. The current implementation groups by unit and requires multiple rows, so repeated treatments in one year can contribute. A stricter seasonal test would require verified unit and crop identities across distinct harvest years and compare with a history baseline available at the forecast date.</p>
+<p>The notebook also records where uncertainty under-covers, how tied group sizes changed historical folds, and how ties between equally distant neighbours can differ across operating systems. It identifies the bagged tree anchor as a candidate for serving and calls for stronger seasonal features and label analysis. Its limits section and bundle section describe different stages of API integration. Production status requires a live version check.</p>
+<p><a href="data/yield-models/provenance.json">Saved benchmark and provenance</a></p></section>
+      </article>
+    </div>
+  </main>
+  <footer>
+    <div class="width"><strong>Crop yield &amp; NPK</strong><a href="data-lake.html">The data behind the models</a></div>
+  </footer>
+</body>
+</html>
