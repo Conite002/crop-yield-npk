@@ -1,26 +1,22 @@
 ---
-title: Coverage notes
+layout: report
+title: The data behind the models
+eyebrow: Data / Coverage notes
+dek: What the yield and NPK models learn from, how each yield was measured, where the evidence is dense and where it is thin.
+source_line: "Raw lake 20 Nov 2026 · Model-ready tables 3 Nov 2026 · Every number recomputed from those files on 3 Dec 2026"
+results:
+  - label: Yield observations
+    value: "1.53 M"
+    unit: 41 sources, 196 countries
+  - label: Fertiliser trials
+    value: "25,058"
+    unit: 106 countries, 21 crops
+  - label: Countries with field data
+    value: "113"
+    unit: fields, plots or trials
 ---
 
-[Home](./) · **Coverage notes** · [Yield models](yield-models.html)
-
-# Coverage notes
-
-These notes describe the coverage, measurement methods and quality checks behind the yield and nutrient models.
-
-> **Data dates.** Raw lake: 20 November 2026. Model-ready tables: 3 November 2026 (the pre-season table, 23 November).
-> Every number and figure on this page was recomputed from those files on 3 December 2026 by re-running our data
-> notebook end to end. Nothing on this page is typed by hand from an earlier run.
-
-## What the data covers
-
-| Observation group | What it contributes | Level reported here |
-|---|---|---|
-| Field measurements and farm surveys | Yield observations from farms and experimental plots | Counts by measurement method, crop and geography |
-| Administrative statistics | Yield series for broader areas | Counts by geographic and administrative level |
-| Fertiliser trials | Yield response to different nutrient rates and omissions | Trial counts and response summaries by crop or continent |
-
-## 1 · The question
+## The question
 
 A fertiliser recommendation needs two things:
 
@@ -39,7 +35,7 @@ The lake gathers both kinds of evidence in one harmonised table.
 | Crops | 24 |
 | Fertiliser trials | **25,058**: maize 13,094 · wheat 4,345 · rice 3,015 · soybean 798 · rapeseed 699 (211,351 treatment means, 106 countries, 21 crops) |
 
-## 2 · How yield was measured
+## How yield was measured
 
 Every row records how its yield was measured: a combine's yield monitor, a weighed crop cut, a trial harvest, a farmer's
 report, a survey, or an official statistic.
@@ -57,13 +53,13 @@ report, a survey, or an official statistic.
 
 Observations are concentrated in a few large collections. Training weights reduce their dominance so that smaller collections also contribute.
 The method is also given to the model, so it can learn that yields measured in different ways sit at different levels
-(section 5).
+(see *From raw to model-ready*).
 
-## 3 · Where the data is
+## Where the data is
 
 Country shading summarises field observations on the left and subnational statistics on the right.
 
-![Coverage by country](img/data-lake/coverage-by-country.png)
+![Coverage by country](img/data-lake/coverage_by_country.png)
 
 - Field, plot or trial observations cover 113 countries. Subnational statistics cover 87, and the national series covers 195.
 - Most field labels: Australia, Nigeria, Mexico, Malawi, India, Ethiopia, Rwanda, Colombia, Kenya, China.
@@ -73,14 +69,14 @@ Country shading summarises field observations on the left and subnational statis
 **Gaps.** Central Asia, the Middle East and Southeast Asia have few or no field labels. Roots, tubers and pulses are
 thin outside Africa.
 
-## 4 · When the data is
+## When the data is
 
 The model's features come from satellites and weather reanalysis, so **2001–2024 is the modelling window**. 89.5 % of
 field labels fall inside it. Older rows stay in the lake and feed the history features.
 
 ![Aggregate observations by harvest year and administrative level](img/data-lake/coverage-by-year.png)
 
-## 5 · From raw to model-ready
+## From raw to model-ready
 
 | Step | Rows |
 |---|---|
@@ -103,7 +99,7 @@ is why the method is given to the model.
 
 ![Season timing and weather totals](img/data-lake/season.png)
 
-## 6 · Fertiliser response evidence
+## Fertiliser response evidence
 
 | Trial design | What it measures | Fits |
 |---|---|---|
@@ -136,7 +132,7 @@ yield; EONR is the most profitable rate when 1 kg of N costs as much as *r* kg o
 
 N limits yield almost everywhere; K rarely does.
 
-## 7 · Is it enough?
+## Is it enough?
 
 | Continent | Field labels 2001–24 | Trials | N rate curves | P₂O₅ rate curves | K₂O rate curves | Omission experiments | Trials with measured soil |
 |---|---|---|---|---|---|---|---|
@@ -158,6 +154,6 @@ N limits yield almost everywhere; K rarely does.
 **Data that would help most:** P and K rate trials outside Africa, rice N trials in Southeast Asia and North Africa,
 on-farm N strips with yield monitors, and trials that report soil tests.
 
-## Licences
+## Licences and access
 
 The underlying records retain their original licence terms. The public summaries report aggregate counts and statistics. Access to individual records and field locations depends on the applicable terms.

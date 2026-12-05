@@ -1,0 +1,99 @@
+---
+layout: null
+title: Crop yield and NPK
+---
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="{{ site.description }}">
+  <title>Crop yield and NPK · Data, models and evaluation</title>
+  <link rel="stylesheet" href="{{ site.baseurl }}/assets/site.css">
+</head>
+<body>
+  <a class="skip" href="#article">Skip to content</a>
+  {% include nav.html %}
+  <main id="article">
+    <div class="masthead">
+      <div class="width hero">
+        <div>
+          <p class="eyebrow">Research notes <span aria-hidden="true">/</span> Yield and fertiliser</p>
+          <h1>Crop yield<br class="desktop-break"> &amp; NPK</h1>
+          <p class="dek">Field-level yield forecasts and N, P, K recommendations, tested on fields, seasons and countries the
+            models have never seen. Our focus is sub-Saharan Africa, Morocco and China.</p>
+          <p class="source-line">Every number on this site comes from a recorded notebook run on a dated copy of the data.</p>
+        </div>
+        <dl class="headline-results">
+          <div><dt>Yield observations</dt><dd>1.53 M <small>41 sources</small></dd></div>
+          <div><dt>Fertiliser trials</dt><dd>25,058 <small>106 countries</small></dd></div>
+          <div><dt>Countries with field data</dt><dd>113 <small>fields, plots, trials</small></dd></div>
+        </dl>
+      </div>
+    </div>
+
+    <div class="width home">
+      <section>
+        <h2>Two questions, two engines</h2>
+        <div class="pair">
+          <div>
+            <h3>How much will this field produce?</h3>
+            <p>The <strong>yield model</strong> predicts the yield of a field this season from soil, terrain, climate,
+              weather, satellite images and the history of comparable fields. It is judged on fields, seasons, regions and
+              countries held out from training.</p>
+          </div>
+          <div>
+            <h3>How much N, P and K should it receive?</h3>
+            <p>The <strong>NPK engine</strong> learns how yield responds to each nutrient from fertiliser trials, where the
+              rates vary on purpose, and turns that response into a recommendation. It also says when the evidence is too
+              thin to recommend anything better than the standard dose.</p>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2>Pages</h2>
+        <div class="cards">
+          <a class="card" href="data-lake.html">
+            <p class="eyebrow">Data</p>
+            <h3>The data behind the models</h3>
+            <p>Where 1.5 million yield observations and 25,058 fertiliser trials come from, how each yield was measured,
+              and where the evidence is thin.</p>
+          </a>
+          <a class="card" href="yield-models.html">
+            <p class="eyebrow">Results</p>
+            <h3>Yield models</h3>
+            <p>Which models work where, on five held-out scenarios, with prediction ranges and what remains below target.</p>
+          </a>
+          <a class="card" href="training.html">
+            <p class="eyebrow">Methods</p>
+            <h3>Training the deep models</h3>
+            <p>How the neural models are trained on a GPU with the same rows, folds and context as the tree models.</p>
+          </a>
+          <a class="card" href="npk-recommendation.html">
+            <p class="eyebrow">Results</p>
+            <h3>NPK recommendation</h3>
+            <p>Learning the fertiliser response from trials, and how far a site-specific recommendation can travel.</p>
+          </a>
+        </div>
+      </section>
+
+      <section>
+        <h2>How we work</h2>
+        <ul class="principles">
+          <li><strong>Test on what the model has not seen.</strong> Scores come from held-out fields, seasons, regions and
+            countries. Random splits, which flatter models, are shown only to say how much they flatter.</li>
+          <li><strong>Report what fails.</strong> Results below target, and methods that did not beat a simple baseline, are
+            published with the rest.</li>
+          <li><strong>Trace every number.</strong> Each page states the notebook and the data date it was computed from.</li>
+          <li><strong>Publish aggregates only.</strong> Individual records and field locations stay with the organisations
+            that collected them, under their own terms.</li>
+        </ul>
+      </section>
+    </div>
+  </main>
+  <footer>
+    <div class="width"><strong>Crop yield &amp; NPK</strong><span>Aggregate results only. Individual records stay with their providers.</span></div>
+  </footer>
+</body>
+</html>

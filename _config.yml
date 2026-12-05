@@ -1,3 +1,5 @@
 title: Crop yield and NPK
-description: Data and methods behind our yield forecasts and N, P, K recommendations.
-theme: jekyll-theme-minimal
+description: Field-level yield forecasts and N, P, K recommendations, tested on fields, seasons and countries the models have never seen.
+exclude:
+  - README.md
+  - scripts/

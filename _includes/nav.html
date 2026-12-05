@@ -1,0 +1,7 @@
+<header class="topbar">
+  <nav aria-label="Site" class="width">
+    <a class="wordmark" href="{{ site.baseurl }}/">Crop yield <span>&amp; NPK</span></a>
+    {% for p in site.data.pages %}<a href="{{ site.baseurl }}/{{ p.url }}"{% if page.url contains p.url %} aria-current="page"{% endif %}>{{ p.title }}</a>
+    {% endfor %}
+  </nav>
+</header>

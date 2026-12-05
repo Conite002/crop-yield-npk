@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="{{ page.dek | default: site.description | strip_html | escape }}">
+  <title>{{ page.title }} · Crop yield and NPK</title>
+  <link rel="stylesheet" href="{{ site.baseurl }}/assets/site.css">
+</head>
+<body>
+  <a class="skip" href="#article">Skip to content</a>
+  {% include nav.html %}
+  <main id="article">
+    <div class="masthead">
+      <div class="width hero{% unless page.results %} hero-single{% endunless %}">
+        <div>
+          <p class="eyebrow">{{ page.eyebrow }}</p>
+          <h1>{{ page.title }}</h1>
+          <p class="dek">{{ page.dek }}</p>
+          {% if page.source_line %}<p class="source-line">{{ page.source_line }}</p>{% endif %}
+        </div>
+        {% if page.results %}<dl class="headline-results">
+          {% for r in page.results %}<div><dt>{{ r.label }}</dt><dd>{{ r.value }} <small>{{ r.unit }}</small></dd></div>
+          {% endfor %}
+        </dl>{% endif %}
+      </div>
+    </div>
+    <div class="width reading-layout">
+      <aside class="contents"><nav aria-label="Page contents" id="toc"><p>On this page</p></nav></aside>
+      <article class="research">
+        {{ content }}
+      </article>
+    </div>
+  </main>
+  <footer>
+    <div class="width"><strong>Crop yield &amp; NPK</strong><span>Aggregate results only. Individual records stay with their providers.</span></div>
+  </footer>
+  <script>
+    document.querySelectorAll(".research h2[id]").forEach(function (h) {
+      var a = document.createElement("a"); a.href = "#" + h.id; a.textContent = h.textContent.split(" · ")[0];
+      document.getElementById("toc").appendChild(a);
+    });
+  </script>
+</body>
+</html>
